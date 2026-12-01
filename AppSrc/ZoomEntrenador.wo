@@ -4,6 +4,9 @@ Use cWebPanel.pkg
 Use cWebMenuGroup.pkg
 Use cWebMenuItem.pkg
 Use cWebForm.pkg
+Use cWebCombo.pkg
+Use cWebButton.pkg
+Use cSQLExecutor.pkg
 
 Use cligaDataDictionary.dd
 Use cequipoDataDictionary.dd
@@ -34,6 +37,13 @@ Object oZoomEntrenador is a cWebView
 
     Set Main_DD to oentrenador_DD
     Set Server to oentrenador_DD
+
+
+    // SPRINT 4 - CONEXION PARA DESPEDIR ENTRENADORES
+
+    Object oDespedirSQL is a cSQLExecutor
+        Set psConnectionId to "FootballMySQL"
+    End_Object
 
 
     // FORMULARIO DE ENTRENADOR
@@ -67,12 +77,15 @@ Object oZoomEntrenador is a cWebView
             Set psLabel to "Apellido"
         End_Object
 
-        Object oentrenadorNacionalidad is a cWebForm
+        // SPRINT 4 - DESPLEGABLE DE NACIONALIDADES
+
+        Object oentrenadorNacionalidad is a cWebCombo
             Entry_Item entrenador.Nacionalidad
             Set piColumnSpan to 8
             Set piColumnIndex to 0
             Set peLabelPosition to lpTop
             Set psLabel to "Nacionalidad"
+            Set pbAddEmptyItem to True
         End_Object
 
         // SPRINT 2 - PUNTO 2
@@ -90,6 +103,66 @@ Object oZoomEntrenador is a cWebView
 
             Procedure OnPrompt
                 Send NavigatePath
+            End_Procedure
+
+        End_Object
+
+
+        // SPRINT 4 - BOTON DESPEDIR
+
+        Object oDespedirBtn is a cWebButton
+
+            Set psCaption to "Despedir"
+            Set piColumnSpan to 4
+            Set piColumnIndex to 0
+
+            Procedure OnClick
+
+                Boolean bHasRecord
+                Integer iEntrenadorID
+                String sSQL
+                Variant vResultado
+
+                Get HasRecord of oentrenador_DD to bHasRecord
+
+                If (not(bHasRecord)) Begin
+                    Send ShowInfoBox ;
+                        "Selecciona primero un entrenador." ;
+                        "Despedir entrenador"
+                    Procedure_Return
+                End
+
+                Get Field_Current_Value of oentrenador_DD ;
+                    Field entrenador.ID to iEntrenadorID
+
+                If (iEntrenadorID <= 0) Begin
+                    Send ShowInfoBox ;
+                        "No se ha encontrado un entrenador valido." ;
+                        "Despedir entrenador"
+                    Procedure_Return
+                End
+
+                // Dejar EquipoID en NULL real
+                Move ("UPDATE entrenador SET EquipoID = NULL WHERE ID = " + ;
+                    String(iEntrenadorID)) to sSQL
+
+                Move False to Err
+
+                Get SQLExecDirect of oDespedirSQL sSQL to vResultado
+
+                If (Err) Begin
+                    Send ShowInfoBox ;
+                        "No se ha podido despedir al entrenador." ;
+                        "Error"
+                    Procedure_Return
+                End
+
+                Send RefreshRecord
+
+                Send ShowInfoBox ;
+                    "El entrenador ha sido despedido correctamente." ;
+                    "Despedir entrenador"
+
             End_Procedure
 
         End_Object

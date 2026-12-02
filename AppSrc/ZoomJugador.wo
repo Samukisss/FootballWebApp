@@ -6,6 +6,10 @@ Use cWebMenuItem.pkg
 Use cWebForm.pkg
 Use cWebCombo.pkg
 Use cWebButton.pkg
+Use cWebList.pkg
+Use cWebColumn.pkg
+Use cSQLExecutor.pkg
+Use NameValuePairFunctions.pkg
 
 Use cligaDataDictionary.dd
 Use cequipoDataDictionary.dd
@@ -36,6 +40,13 @@ Object oZoomJugador is a cWebView
 
     Set Main_DD to ojugador_DD
     Set Server to ojugador_DD
+
+
+    // SPRINT 5 - CONSULTA DE POSICIONES
+
+    Object oSQLPosicionesJugador is a cSQLExecutor
+        Set psConnectionId to "FootballMySQL"
+    End_Object
 
 
     // FORMULARIO DE JUGADOR
@@ -88,9 +99,6 @@ Object oZoomJugador is a cWebView
             Set psLabel to "Equipo"
             Set pbPromptButton to True
 
-            // Se conserva el comportamiento original
-            // del campo Equipo.
-
             Procedure OnPrompt
                 Send NavigatePath
             End_Procedure
@@ -98,8 +106,7 @@ Object oZoomJugador is a cWebView
         End_Object
 
 
-        // SPRINT 2 - PUNTO 4
-        // NAVEGACION UNDEFINED
+        // SPRINT 2 - NAVEGACION UNDEFINED
         // ZOOM JUGADOR -> SELECT POSICION
 
         Object oVerPosiciones is a cWebButton
@@ -112,6 +119,143 @@ Object oZoomJugador is a cWebView
 
             Procedure OnClick
                 Send NavigatePath
+            End_Procedure
+
+        End_Object
+
+
+        // SPRINT 5 - EDITAR POSICIONES DEL JUGADOR
+
+        Object oEditarPosiciones is a cWebButton
+
+            Set psCaption to "Editar Posiciones"
+            Set piColumnSpan to 4
+            Set piColumnIndex to 0
+
+            WebRegisterPath ntNavigateForwardCustom oSelectJugadorPosicion
+
+            Procedure OnClick
+
+                Boolean bHasRecord
+
+                Get HasRecord of ojugador_DD to bHasRecord
+
+                If (not(bHasRecord)) Begin
+                    Send ShowInfoBox ;
+                        "Selecciona primero un jugador." ;
+                        "Editar posiciones"
+                    Procedure_Return
+                End
+
+                Send NavigatePath
+
+            End_Procedure
+
+            // SPRINT 5 - ENVIAR ID DEL JUGADOR
+
+            Procedure OnGetNavigateForwardData ;
+                tWebNavigateData ByRef NavigateData ;
+                Handle hoToView
+
+                Integer iJugador
+                String sJugador
+
+                Get Field_Current_Value of ojugador_DD ;
+                    Field jugador.ID to iJugador
+
+                // Convertir el ID numerico a texto.
+                Move iJugador to sJugador
+
+                // Enviar el valor a SelectJugadorPosicion.
+                Get NamedValueAdd NavigateData.NamedValues ;
+                    "JugadorID" sJugador ;
+                    to NavigateData.NamedValues
+
+            End_Procedure
+
+            // ACTUALIZAR AL REGRESAR
+
+            Procedure OnNavigateBack ;
+                Handle hoCallback ;
+                tWebNavigateData NavigateData
+
+                Send GridRefresh of oListaPosicionesJugador
+
+            End_Procedure
+
+        End_Object
+
+
+        // SPRINT 5 - LISTA DE POSICIONES ASIGNADAS
+
+        Object oListaPosicionesJugador is a cWebList
+
+            Set psCaption to "Posiciones del jugador"
+            Set pbDataAware to False
+            Set pbFillHeight to False
+            Set piHeight to 200
+            Set piColumnSpan to 12
+            Set piColumnIndex to 0
+            Set pbShowHeader to True
+
+            Object oColNombrePosicion is a cWebColumn
+                Set psCaption to "Posicion"
+                Set piWidth to 200
+            End_Object
+
+            Procedure OnManualLoadData ;
+                tWebRow[] ByRef aTheRows ;
+                String ByRef sCurrentRowID ;
+                tWebGroupConfig[] ByRef aTheGroups ;
+                tWebGroupHeader[] ByRef aTheGroupHeaders
+
+                Boolean bHasRecord
+                Integer iJugador iFila iTotal
+                String sSQL
+                String[][] aResultados
+
+                Get HasRecord of ojugador_DD to bHasRecord
+
+                If (not(bHasRecord)) Procedure_Return
+
+                Get Field_Current_Value of ojugador_DD ;
+                    Field jugador.ID to iJugador
+
+                If (iJugador <= 0) Procedure_Return
+
+                Move ("SELECT jp.ID, p.Nombre " + ;
+                      "FROM jugadorposicion jp " + ;
+                      "INNER JOIN posicion p " + ;
+                      "ON jp.PosicionID = p.ID " + ;
+                      "WHERE jp.JugadorID = " + String(iJugador) + ;
+                      " ORDER BY p.Nombre") to sSQL
+
+                Get SQLExecDirect of oSQLPosicionesJugador ;
+                    sSQL to aResultados
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aResultados)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Move aResultados[iFila][0] ;
+                        to aTheRows[iFila].sRowID
+
+                    Move aResultados[iFila][1] ;
+                        to aTheRows[iFila].aCells[0].sValue
+
+                Loop
+
+                If (iTotal > 0) Begin
+                    Move aTheRows[0].sRowID to sCurrentRowID
+                End
+
+            End_Procedure
+
+            Procedure OnLoad
+                Forward Send OnLoad
+                Send GridRefresh
             End_Procedure
 
         End_Object
@@ -162,6 +306,7 @@ Object oZoomJugador is a cWebView
 
             Procedure OnClick
                 Send RefreshRecord
+                Send GridRefresh of oListaPosicionesJugador
             End_Procedure
 
         End_Object
@@ -214,7 +359,10 @@ Object oZoomJugador is a cWebView
 
     // CONTROL DE NAVEGACION
 
-    Procedure OnNavigateForward tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
+    Procedure OnNavigateForward ;
+        tWebNavigateData NavigateData ;
+        Integer hoInvokingView ;
+        Integer hoInvokingObject
 
         Case Begin
 
@@ -233,6 +381,7 @@ Object oZoomJugador is a cWebView
         Case End
 
         Send SetActionButtons
+        Send GridRefresh of oListaPosicionesJugador
 
     End_Procedure
 

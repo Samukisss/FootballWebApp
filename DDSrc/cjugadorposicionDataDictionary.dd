@@ -1,18 +1,26 @@
-﻿Use DataDict.pkg
+﻿
+Use DataDict.pkg
 
 Open jugadorposicion
 Open jugador
 Open posicion
 
 Class cjugadorposicionDataDictionary is a DataDictionary
-    
+
     Procedure Construct_Object
         Forward Send Construct_Object
+
         Set Main_File to jugadorposicion.File_Number
 
+        // SPRINT 5 - Relaciones con jugador y posicion
         Set Add_Server_File to jugador.File_Number
         Set Add_Server_File to posicion.File_Number
 
+        // Proteccion de la clave primaria
+        Set Protect_Key_State to True
+        Set Key_Field_State Field jugadorposicion.ID to True
+
+        // Opciones de los campos relacionados
         Set Foreign_Field_Option DD_KEYFIELD DD_NOPUT to True
         Set Foreign_Field_Option DD_KEYFIELD DD_FINDREQ to True
         Set Foreign_Field_Option DD_INDEXFIELD DD_NOPUT to True

@@ -1,0 +1,330 @@
+﻿
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebList.pkg
+Use cWebColumn.pkg
+Use cWebButton.pkg
+Use cSQLExecutor.pkg
+Use NameValuePairFunctions.pkg
+
+Use cligaDataDictionary.dd
+Use cequipoDataDictionary.dd
+Use cjugadorDataDictionary.dd
+Use cposicionDataDictionary.dd
+Use cjugadorposicionDataDictionary.dd
+
+Object oSelectJugadorPosicion is a cWebView
+
+    Set psCaption to "Editar posiciones"
+    Set peWebViewStyle to wvsDrilldown
+    Set peViewType to vtSelect
+    Set piColumnCount to 12
+    Set pbShowCaption to False
+    Set piMaxWidth to 1024
+
+    // Identificador del jugador recibido desde ZoomJugador
+    { WebProperty=Server }
+    Property Integer piJugadorActual 0
+
+    // DATA DICTIONARIES
+
+    Object oliga_DD is a cligaDataDictionary
+    End_Object
+
+    Object oequipo_DD is a cequipoDataDictionary
+        Set DDO_Server to oliga_DD
+    End_Object
+
+    Object ojugador_DD is a cjugadorDataDictionary
+        Set DDO_Server to oequipo_DD
+    End_Object
+
+    Object oposicion_DD is a cposicionDataDictionary
+    End_Object
+
+    Object ojugadorposicion_DD is a cjugadorposicionDataDictionary
+        Set DDO_Server to ojugador_DD
+        Set DDO_Server to oposicion_DD
+    End_Object
+
+    Set Main_DD to ojugadorposicion_DD
+    Set Server to ojugadorposicion_DD
+
+    // CONEXION A MYSQL
+
+    Object oSQLPosiciones is a cSQLExecutor
+        Set psConnectionId to "FootballMySQL"
+    End_Object
+
+    // PANEL PRINCIPAL
+
+    Object oWebMainPanel is a cWebPanel
+
+        Set piColumnCount to 12
+        WebSetResponsive piColumnCount rmMobile to 4
+
+        // LISTA 1 - TODAS LAS POSICIONES
+
+        Object oListaTodas is a cWebList
+
+            Set psCaption to "Todas las posiciones"
+            Set pbDataAware to False
+            Set pbFillHeight to False
+            Set piHeight to 250
+            Set piColumnSpan to 6
+            Set piColumnIndex to 0
+            Set pbShowHeader to True
+            Set pbServerOnRowClick to True
+
+            Object oColNombrePosicion is a cWebColumn
+                Set psCaption to "Posicion disponible"
+                Set piWidth to 200
+            End_Object
+
+            Procedure OnManualLoadData ;
+                tWebRow[] ByRef aTheRows ;
+                String ByRef sCurrentRowID ;
+                tWebGroupConfig[] ByRef aTheGroups ;
+                tWebGroupHeader[] ByRef aTheGroupHeaders
+
+                String[][] aResultados
+                Integer iFila iTotal
+
+                Get SQLExecDirect of oSQLPosiciones ;
+                    "SELECT ID, Nombre FROM posicion ORDER BY Nombre" ;
+                    to aResultados
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aResultados)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Move aResultados[iFila][0] ;
+                        to aTheRows[iFila].sRowID
+
+                    Move aResultados[iFila][1] ;
+                        to aTheRows[iFila].aCells[0].sValue
+
+                Loop
+
+                If (iTotal > 0) Begin
+                    Move aTheRows[0].sRowID to sCurrentRowID
+                End
+
+            End_Procedure
+
+        End_Object
+
+        // LISTA 2 - POSICIONES DEL JUGADOR
+
+        Object oListaAsignadas is a cWebList
+
+            Set psCaption to "Posiciones del jugador"
+            Set pbDataAware to False
+            Set pbFillHeight to False
+            Set piHeight to 250
+            Set piColumnSpan to 6
+            Set piColumnIndex to 6
+            Set pbShowHeader to True
+            Set pbServerOnRowClick to True
+
+            Object oColPosicionAsignada is a cWebColumn
+                Set psCaption to "Posicion asignada"
+                Set piWidth to 200
+            End_Object
+
+            Procedure OnManualLoadData ;
+                tWebRow[] ByRef aTheRows ;
+                String ByRef sCurrentRowID ;
+                tWebGroupConfig[] ByRef aTheGroups ;
+                tWebGroupHeader[] ByRef aTheGroupHeaders
+
+                String[][] aResultados
+                String sSQL
+                Integer iJugador iFila iTotal
+
+                WebGet piJugadorActual of oSelectJugadorPosicion ;
+                    to iJugador
+
+                If (iJugador <= 0) Procedure_Return
+
+                Move ("SELECT jp.ID, p.Nombre " + ;
+                      "FROM jugadorposicion jp " + ;
+                      "INNER JOIN posicion p " + ;
+                      "ON jp.PosicionID = p.ID " + ;
+                      "WHERE jp.JugadorID = " + String(iJugador) + ;
+                      " ORDER BY p.Nombre") to sSQL
+
+                Get SQLExecDirect of oSQLPosiciones sSQL ;
+                    to aResultados
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aResultados)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Move aResultados[iFila][0] ;
+                        to aTheRows[iFila].sRowID
+
+                    Move aResultados[iFila][1] ;
+                        to aTheRows[iFila].aCells[0].sValue
+
+                Loop
+
+                If (iTotal > 0) Begin
+                    Move aTheRows[0].sRowID to sCurrentRowID
+                End
+
+            End_Procedure
+
+        End_Object
+
+        // BOTON AÑADIR POSICION
+
+        Object oBtnAnadir is a cWebButton
+
+            Set psCaption to "Añadir posicion"
+            Set piColumnSpan to 6
+            Set piColumnIndex to 0
+
+            Procedure OnClick
+
+                Integer iJugador iPosicion
+                String sRowID sSQL
+                String[][] aResultado
+
+                WebGet piJugadorActual of oSelectJugadorPosicion ;
+                    to iJugador
+
+                WebGet psCurrentRowID of oListaTodas to sRowID
+
+                Move (Integer(sRowID)) to iPosicion
+
+                If (iJugador <= 0 or iPosicion <= 0) Begin
+                    Send ShowInfoBox ;
+                        "Selecciona un jugador y una posicion." ;
+                        "Añadir posicion"
+                    Procedure_Return
+                End
+
+                // Evita duplicados y comprueba la posicion.
+                Move ("INSERT INTO jugadorposicion " + ;
+                      "(JugadorID, PosicionID) " + ;
+                      "SELECT " + String(iJugador) + ", " + ;
+                      String(iPosicion) + ;
+                      " FROM posicion " + ;
+                      "WHERE ID = " + String(iPosicion) + ;
+                      " AND NOT EXISTS (" + ;
+                      "SELECT 1 FROM jugadorposicion " + ;
+                      "WHERE JugadorID = " + String(iJugador) + ;
+                      " AND PosicionID = " + String(iPosicion) + ;
+                      ")") to sSQL
+
+                Move False to Err
+
+                Get SQLExecDirect of oSQLPosiciones sSQL ;
+                    to aResultado
+
+                If (Err) Begin
+                    Send ShowInfoBox ;
+                        "No se ha podido añadir la posicion." ;
+                        "Error"
+                    Procedure_Return
+                End
+
+                Send GridRefresh of oListaAsignadas
+
+            End_Procedure
+
+        End_Object
+
+        // BOTON BORRAR POSICION
+
+        Object oBtnBorrar is a cWebButton
+
+            Set psCaption to "Borrar posicion"
+            Set piColumnSpan to 6
+            Set piColumnIndex to 6
+
+            Procedure OnClick
+
+                Integer iJugador iRelacion
+                String sRowID sSQL
+                String[][] aResultado
+
+                WebGet piJugadorActual of oSelectJugadorPosicion ;
+                    to iJugador
+
+                WebGet psCurrentRowID of oListaAsignadas ;
+                    to sRowID
+
+                Move (Integer(sRowID)) to iRelacion
+
+                If (iJugador <= 0 or iRelacion <= 0) Begin
+                    Send ShowInfoBox ;
+                        "Selecciona una posicion asignada." ;
+                        "Borrar posicion"
+                    Procedure_Return
+                End
+
+                // Solo elimina la relacion seleccionada.
+                Move ("DELETE FROM jugadorposicion " + ;
+                      "WHERE ID = " + String(iRelacion) + ;
+                      " AND JugadorID = " + String(iJugador)) ;
+                      to sSQL
+
+                Move False to Err
+
+                Get SQLExecDirect of oSQLPosiciones sSQL ;
+                    to aResultado
+
+                If (Err) Begin
+                    Send ShowInfoBox ;
+                        "No se ha podido borrar la posicion." ;
+                        "Error"
+                    Procedure_Return
+                End
+
+                Send GridRefresh of oListaAsignadas
+
+            End_Procedure
+
+        End_Object
+
+    End_Object
+
+    // NAVEGACION DESDE ZOOM JUGADOR
+
+    Procedure OnNavigateForward ;
+        tWebNavigateData NavigateData ;
+        Integer hoInvokingView ;
+        Integer hoInvokingObject
+
+        String sJugador
+        Integer iJugador
+
+        Get NamedValueGet NavigateData.NamedValues ;
+            "JugadorID" to sJugador
+
+        Move (Integer(sJugador)) to iJugador
+
+        WebSet piJugadorActual to iJugador
+
+        Send GridRefresh of oListaTodas
+        Send GridRefresh of oListaAsignadas
+
+    End_Procedure
+
+    // CARGA INICIAL
+
+    Procedure OnLoad
+        Forward Send OnLoad
+
+        Send GridRefresh of oListaTodas
+        Send GridRefresh of oListaAsignadas
+
+    End_Procedure
+
+End_Object

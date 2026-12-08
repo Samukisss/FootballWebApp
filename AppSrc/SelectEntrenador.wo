@@ -7,26 +7,271 @@ Use cWebColumn.pkg
 Use cWebMenuGroup.pkg
 Use cWebMenuItem.pkg
 Use cWebForm.pkg
+Use cWebCombo.pkg
 Use cWebColumnButton.pkg
+Use cSQLExecutor.pkg
+
+Use cligaDataDictionary.dd
+Use cequipoDataDictionary.dd
 Use centrenadorDataDictionary.dd
 
 Object oSelectEntrenador is a cWebView
-
-    Object oEntrenador_DD is a centrenadorDataDictionary
-    End_Object
-
-    Set Main_DD to oEntrenador_DD
-    Set Server to oEntrenador_DD
 
     Set peWebViewStyle to wvsDrillDown
     Set peViewType to vtSelect
 
     Set psCaption to "Entrenadores"
-
     Set piMaxWidth to 1024
     Set piColumnCount to 6
 
     WebSetResponsive piColumnCount rmTabletPortrait to 3
+
+    // SPRINT 6 - FILTROS ACTIVOS
+
+    { WebProperty=Server }
+    Property String psFiltroNacionalidad ""
+
+    { WebProperty=Server }
+    Property Integer piFiltroEquipo 0
+
+    { WebProperty=Server }
+    Property Integer piFiltroLiga 0
+
+
+    // DATA DICTIONARIES
+
+    Object oLiga_DD is a cligaDataDictionary
+    End_Object
+
+    Object oEquipo_DD is a cequipoDataDictionary
+
+        Set DDO_Server to oLiga_DD
+
+        // Filtrar equipos por la liga seleccionada
+
+        Procedure OnConstrain
+
+            Integer iLiga
+
+            Forward Send OnConstrain
+
+            WebGet piFiltroLiga of oSelectEntrenador to iLiga
+
+            If (iLiga > 0) Begin
+                Constrain equipo.LigaID eq iLiga
+            End
+
+        End_Procedure
+
+    End_Object
+
+    Object oEntrenador_DD is a centrenadorDataDictionary
+
+        Set DDO_Server to oEquipo_DD
+
+        // Filtrar entrenadores por nacionalidad y equipo
+
+        Procedure OnConstrain
+
+            String sNacionalidad
+            Integer iEquipo
+
+            Forward Send OnConstrain
+
+            WebGet psFiltroNacionalidad of oSelectEntrenador ;
+                to sNacionalidad
+
+            WebGet piFiltroEquipo of oSelectEntrenador ;
+                to iEquipo
+
+            If (sNacionalidad <> "") Begin
+                Constrain entrenador.Nacionalidad eq sNacionalidad
+            End
+
+            If (iEquipo > 0) Begin
+                Constrain entrenador.EquipoID eq iEquipo
+            End
+
+        End_Procedure
+
+    End_Object
+
+    Set Main_DD to oEntrenador_DD
+    Set Server to oEntrenador_DD
+
+
+    // SPRINT 6 - CONEXION PARA CARGAR LOS FILTROS
+
+    Object oSQLFiltros is a cSQLExecutor
+        Set psConnectionId to "FootballMySQL"
+    End_Object
+
+
+    // PANEL DE FILTROS
+
+    Object oPanelFiltros is a cWebPanel
+
+        Set piColumnCount to 6
+
+        // FILTRO POR NACIONALIDAD
+
+        Object oFiltroNacionalidad is a cWebCombo
+
+            Set psLabel to "Nacionalidad"
+            Set peLabelPosition to lpTop
+            Set piColumnSpan to 2
+            Set piColumnIndex to 0
+            Set pbServerOnChange to True
+
+            Procedure OnFill
+
+                String[][] aDatos
+                Integer iFila iTotal
+
+                Send AddComboItem "" "Todas las nacionalidades"
+
+                Get SQLExecDirect of oSQLFiltros ;
+                    "SELECT Code, Description FROM codemast WHERE Type = 'NACIONAL' ORDER BY Description" ;
+                    to aDatos
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aDatos)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Send AddComboItem ;
+                        aDatos[iFila][0] aDatos[iFila][1]
+
+                Loop
+
+            End_Procedure
+
+            Procedure OnChange
+
+                String sValor
+
+                WebGet psValue to sValor
+
+                WebSet psFiltroNacionalidad of oSelectEntrenador ;
+                    to sValor
+
+                Send AplicarFiltros of oSelectEntrenador
+
+            End_Procedure
+
+        End_Object
+
+
+        // FILTRO POR EQUIPO
+
+        Object oFiltroEquipo is a cWebCombo
+
+            Set psLabel to "Equipo"
+            Set peLabelPosition to lpTop
+            Set piColumnSpan to 2
+            Set piColumnIndex to 2
+            Set pbServerOnChange to True
+
+            Procedure OnFill
+
+                String[][] aDatos
+                Integer iFila iTotal
+
+                Send AddComboItem "" "Todos los equipos"
+
+                Get SQLExecDirect of oSQLFiltros ;
+                    "SELECT ID, Nombre FROM equipo ORDER BY Nombre" ;
+                    to aDatos
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aDatos)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Send AddComboItem ;
+                        aDatos[iFila][0] aDatos[iFila][1]
+
+                Loop
+
+            End_Procedure
+
+            Procedure OnChange
+
+                String sValor
+                Integer iEquipo
+
+                WebGet psValue to sValor
+
+                Move sValor to iEquipo
+
+                WebSet piFiltroEquipo of oSelectEntrenador ;
+                    to iEquipo
+
+                Send AplicarFiltros of oSelectEntrenador
+
+            End_Procedure
+
+        End_Object
+
+
+        // FILTRO POR LIGA
+
+        Object oFiltroLiga is a cWebCombo
+
+            Set psLabel to "Liga"
+            Set peLabelPosition to lpTop
+            Set piColumnSpan to 2
+            Set piColumnIndex to 4
+            Set pbServerOnChange to True
+
+            Procedure OnFill
+
+                String[][] aDatos
+                Integer iFila iTotal
+
+                Send AddComboItem "" "Todas las ligas"
+
+                Get SQLExecDirect of oSQLFiltros ;
+                    "SELECT ID, Nombre FROM liga ORDER BY Nombre" ;
+                    to aDatos
+
+                If (Err) Procedure_Return
+
+                Move (SizeOfArray(aDatos)) to iTotal
+
+                For iFila from 0 to (iTotal - 1)
+
+                    Send AddComboItem ;
+                        aDatos[iFila][0] aDatos[iFila][1]
+
+                Loop
+
+            End_Procedure
+
+            Procedure OnChange
+
+                String sValor
+                Integer iLiga
+
+                WebGet psValue to sValor
+
+                Move sValor to iLiga
+
+                WebSet piFiltroLiga of oSelectEntrenador ;
+                    to iLiga
+
+                Send AplicarFiltros of oSelectEntrenador
+
+            End_Procedure
+
+        End_Object
+
+    End_Object
+
+
+    // LISTA DE ENTRENADORES
 
     Object oList is a cWebList
 
@@ -40,10 +285,13 @@ Object oSelectEntrenador is a cWebView
         WebRegisterPath ntNavigateForward oZoomEntrenador
 
         Object oColumn is a cWebColumn
+
             Entry_Item entrenador.Nombre
+
             Set psCaption to "Nombre"
             Set psCSSClass to "RowCaption"
             Set peAlign to alignLeft
+
         End_Object
 
         Object oDetailButton is a cWebColumnButton
@@ -62,17 +310,24 @@ Object oSelectEntrenador is a cWebView
                 Send NavigatePath
             End_Procedure
 
-            Procedure OnGetNavigateForwardData tWebNavigateData ByRef NavigateData Handle hoToView
+            Procedure OnGetNavigateForwardData ;
+                tWebNavigateData ByRef NavigateData ;
+                Handle hoToView
+
                 Move True to NavigateData.bReadOnly
+
             End_Procedure
 
         End_Object
 
         Object oColumn2 is a cWebColumn
+
             Entry_Item entrenador.Apellido
+
             Set psCaption to "Apellido"
             Set pbNewLine to True
             Set psCSSClass to "RowDetail"
+
         End_Object
 
         Procedure OnRowClick String sRowID
@@ -83,11 +338,11 @@ Object oSelectEntrenador is a cWebView
 
             Case Begin
 
-                Case (NavigateData.eNavigateType=nfFromChild)
+                Case (NavigateData.eNavigateType = nfFromChild)
                     Send NavigateClose Self
                     Case Break
 
-                Case (NavigateData.eNavigateType=nfFromMain)
+                Case (NavigateData.eNavigateType = nfFromMain)
                     Send NavigateClose Self
                     Case Break
 
@@ -98,11 +353,28 @@ Object oSelectEntrenador is a cWebView
 
         End_Procedure
 
-        Procedure OnGetNavigateForwardData tWebNavigateData ByRef NavigateData Handle hoToView
+        Procedure OnGetNavigateForwardData ;
+            tWebNavigateData ByRef NavigateData ;
+            Handle hoToView
+
             Move True to NavigateData.bReadOnly
+
         End_Procedure
 
     End_Object
+
+
+    // SPRINT 6 - APLICAR FILTROS
+
+    Procedure AplicarFiltros
+
+        Send RebuildAllConstraints of oEntrenador_DD
+        Send FindFromTop of oList
+
+    End_Procedure
+
+
+    // BOTONES ORIGINALES
 
     Object oActionGroup is a cWebMenuGroup
 
@@ -130,8 +402,12 @@ Object oSelectEntrenador is a cWebView
                 Send NavigatePath
             End_Procedure
 
-            Procedure OnGetNavigateForwardData tWebNavigateData ByRef NavigateData Handle hoToView
+            Procedure OnGetNavigateForwardData ;
+                tWebNavigateData ByRef NavigateData ;
+                Handle hoToView
+
                 Move True to NavigateData.bNewRecord
+
             End_Procedure
 
         End_Object
@@ -161,8 +437,18 @@ Object oSelectEntrenador is a cWebView
 
     End_Object
 
-    Procedure OnNavigateForward tWebNavigateData NavigateData Integer hoInvokingView Integer hoInvokingObject
-        Forward Send OnNavigateForward NavigateData hoInvokingView hoInvokingObject
+
+    // NAVEGACION
+
+    Procedure OnNavigateForward ;
+        tWebNavigateData NavigateData ;
+        Integer hoInvokingView ;
+        Integer hoInvokingObject
+
+        Forward Send OnNavigateForward ;
+            NavigateData hoInvokingView hoInvokingObject
+
     End_Procedure
 
 End_Object
+

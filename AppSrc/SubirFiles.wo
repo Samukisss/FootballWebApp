@@ -1,0 +1,207 @@
+﻿
+Use cWebView.pkg
+Use cWebPanel.pkg
+Use cWebGroup.pkg
+Use cWebLabel.pkg
+Use cWebFileUploadButton.pkg
+Use cWebDragDropFileHelper.pkg
+
+Object oSubirFiles is a cWebView
+
+    Set piWidth to 900
+    Set piColumnCount to 12
+    Set psCaption to "Subir archivos PDF"
+
+    // SPRINT 6 - RUTAS DE LAS CARPETAS
+
+    Property String psCarpetaBlanco "C:\DataFlex Projects\FutbolWebApp\blanco"
+    Property String psCarpetaNegro "C:\DataFlex Projects\FutbolWebApp\negro"
+
+
+    // VALIDACION DEL NOMBRE Y TIPO DE ARCHIVO
+
+    Function EsArchivoPDF String sFileName String sMime Returns Boolean
+
+        String sNombre sExtension sTipo
+
+        Move (Trim(sFileName)) to sNombre
+        Move (Lowercase(Right(sNombre, 4))) to sExtension
+        Move (Lowercase(Trim(sMime))) to sTipo
+
+        // El nombre debe terminar en .pdf
+        If (sExtension <> ".pdf") Function_Return False
+
+        // No permitir nombres con rutas
+        If (Pos("\", sNombre) > 0) Function_Return False
+        If (Pos("/", sNombre) > 0) Function_Return False
+        If (Pos(":", sNombre) > 0) Function_Return False
+
+        // No permitir nombres vacios o solo extension
+        If (Length(sNombre) <= 4) Function_Return False
+
+        // Comprobar el tipo MIME cuando esta disponible
+        If (sTipo <> "" and sTipo <> "application/pdf") Begin
+            Function_Return False
+        End
+
+        Function_Return True
+
+    End_Function
+
+
+    // PANEL PRINCIPAL
+
+    Object oWebMainPanel is a cWebPanel
+
+        Set piColumnCount to 12
+
+
+        // BOTON PARA SUBIR PDF A BLANCO
+
+        Object oBotonSubirPDF is a cWebFileUploadButton
+
+            Set psCaption to "Subir PDF a blanco"
+            Set piColumnSpan to 12
+            Set psAccept to ".pdf,application/pdf"
+            Set pbMultiFile to True
+
+            Function OnFileUpload String sFileName BigInt iBytes String sMime Returns String
+
+                Boolean bPDF bExiste
+                String sCarpeta sDestino
+
+                Get EsArchivoPDF of oSubirFiles ;
+                    sFileName sMime to bPDF
+
+                If (not(bPDF)) Begin
+                    Function_Return ""
+                End
+
+                Get psCarpetaBlanco of oSubirFiles to sCarpeta
+
+                Move (sCarpeta + "\" + sFileName) to sDestino
+
+                // Evitar sobrescribir archivos existentes
+                File_Exist sDestino bExiste
+
+                If (bExiste) Begin
+                    Function_Return ""
+                End
+
+                Function_Return sDestino
+
+            End_Function
+
+        End_Object
+
+
+        // ZONA PARA ARRASTRAR PDF A BLANCO
+
+        Object oGrupoBlanco is a cWebGroup
+
+            Set psCaption to "Carpeta blanco"
+            Set piColumnCount to 12
+            Set piColumnSpan to 6
+            Set piColumnIndex to 0
+            Set piHeight to 180
+
+            Object oTextoBlanco is a cWebLabel
+                Set psCaption to "Arrastra aqui archivos PDF"
+                Set piColumnSpan to 12
+            End_Object
+
+        End_Object
+
+
+        // ZONA PARA ARRASTRAR PDF A NEGRO
+
+        Object oGrupoNegro is a cWebGroup
+
+            Set psCaption to "Carpeta negro"
+            Set piColumnCount to 12
+            Set piColumnSpan to 6
+            Set piColumnIndex to 6
+            Set piHeight to 180
+
+            Object oTextoNegro is a cWebLabel
+                Set psCaption to "Arrastra aqui archivos PDF"
+                Set piColumnSpan to 12
+            End_Object
+
+        End_Object
+
+    End_Object
+
+
+    // GESTION DEL ARRASTRE DE ARCHIVOS
+
+    Object oArrastrarPDF is a cWebDragDropFileHelper
+
+        Set psAccept to ".pdf,application/pdf"
+        Set pbMultiFile to True
+
+        Send RegisterDropTarget oGrupoBlanco C_WebDropOnControl
+        Send RegisterDropTarget oGrupoNegro C_WebDropOnControl
+
+        Function OnFileDrop ;
+            String sFileName ;
+            BigInt iBytes ;
+            String sMime ;
+            Handle hoDropTarget ;
+            WebDropPosition eDropPosition ;
+            Returns String
+
+            Boolean bPDF bExiste
+            String sCarpeta sDestino
+
+            Get EsArchivoPDF of oSubirFiles ;
+                sFileName sMime to bPDF
+
+            If (not(bPDF)) Begin
+                Function_Return ""
+            End
+
+            // Seleccionar la carpeta segun la zona
+            If (hoDropTarget = oGrupoBlanco) Begin
+                Get psCarpetaBlanco of oSubirFiles to sCarpeta
+            End
+            Else If (hoDropTarget = oGrupoNegro) Begin
+                Get psCarpetaNegro of oSubirFiles to sCarpeta
+            End
+            Else Begin
+                Function_Return ""
+            End
+
+            Move (sCarpeta + "\" + sFileName) to sDestino
+
+            // Evitar sobrescribir otro archivo
+            File_Exist sDestino bExiste
+
+            If (bExiste) Begin
+                Function_Return ""
+            End
+
+            Function_Return sDestino
+
+        End_Function
+
+    End_Object
+
+
+    // REGISTRAR LAS CARPETAS PARA LA SUBIDA
+
+    Procedure End_Construct_Object
+
+        String sBlanco sNegro
+
+        Forward Send End_Construct_Object
+
+        Get psCarpetaBlanco to sBlanco
+        Get psCarpetaNegro to sNegro
+
+        Send RegisterUploadFolder of ghoWebResourceManager sBlanco
+        Send RegisterUploadFolder of ghoWebResourceManager sNegro
+
+    End_Procedure
+
+End_Object
